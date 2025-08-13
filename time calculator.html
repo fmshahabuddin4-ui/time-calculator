@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Time Calculator — Add / Subtract / Duration / Convert</title>
+  <meta name="description" content="A simple time calculator (add/subtract times, duration between times, convert hh:mm:ss to seconds).">
+  <style>
+    :root{--bg:#f4f6fb;--card:#fff;--accent:#0b74de;--muted:#6b7280}
+    *{box-sizing:border-box}
+    body{font-family:Inter,system-ui,Segoe UI,Roboto,Arial;margin:0;background:var(--bg);color:#0f1723}
+    .wrap{max-width:980px;margin:28px auto;padding:20px}
+    header{display:flex;align-items:center;gap:14px}
+    header h1{margin:0;font-size:20px}
+    .grid{display:grid;grid-template-columns:1fr 380px;gap:18px;margin-top:18px}
+    .card{background:var(--card);padding:16px;border-radius:10px;box-shadow:0 6px 18px rgba(16,24,40,0.06)}
+    label{display:block;font-weight:700;font-size:13px;margin-bottom:6px}
+    input[type="text"], select{width:100%;padding:10px;border-radius:8px;border:1px solid #e6e9ef;font-size:14px}
+    .row{display:flex;gap:8px}
+    .row .col{flex:1}
+    button{background:var(--accent);color:white;border:0;padding:10px 12px;border-radius:8px;cursor:pointer}
+    .muted{color:var(--muted);font-size:13px}
+    pre{background:#0b1220;color:#e6f2ff;padding:12px;border-radius:8px;overflow:auto}
+    .small{font-size:13px}
+    .actions{display:flex;gap:8px;margin-top:10px}
+    footer{margin-top:14px;color:var(--muted);font-size:13px}
+    @media (max-width:900px){.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" aria-hidden>
+        <rect width="24" height="24" rx="6" fill="#eaf4ff" />
+        <path d="M12 6v6l4 2" stroke="#0b74de" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div>
+        <h1>Time Calculator</h1>
+        <div class="muted">Add/subtract times • Find duration • Convert to seconds/minutes</div>
+      </div>
+    </header>
+
+    <div class="grid">
+      <section class="card" aria-labelledby="calc-heading">
+        <h2 id="calc-heading" style="margin-top:0">Operations</h2>
+
+        <label for="mode">Mode</label>
+        <select id="mode">
+          <option value="add">Add times</option>
+          <option value="subtract">Subtract times (A − B)</option>
+          <option value="duration">Duration between two times</option>
+          <option value="convert">Convert (hh:mm:ss → seconds/minutes)</option>
+        </select>
+
+        <div id="inputs" style="margin-top:12px">
+          <!-- inputs dynamically inserted here -->
+        </div>
+
+        <div class="actions">
+          <button id="compute">Compute</button>
+          <button id="clear" style="background:#111827">Clear</button>
+          <button id="copy" style="background:#10b981">Copy result</button>
+        </div>
+
+        <div style="margin-top:12px">
+          <label>Result</label>
+          <pre id="result">—</pre>
+        </div>
+
+        <div style="margin-top:10px" class="small muted">Notes: enter times as <code>HH:MM:SS</code> or <code>H:MM</code>. For duration choose whether times cross midnight.</div>
+      </section>
+
+      <aside class="card">
+        <h3 style="margin-top:0">Quick examples</h3>
+        <ul class="small">
+          <li><strong>Add:</strong> 1:20:30 + 0:45:40 = 2:06:10</li>
+          <li><strong>Subtract:</strong> 3:00 - 1:45 = 1:15</li>
+          <li><strong>Duration:</strong> 22:30 → 02:15 (next day) = 3:45</li>
+          <li><strong>Convert:</strong> 1:30:00 = 5400 seconds</li>
+        </ul>
+
+        <hr style="margin:12px 0" />
+        <label for="secsOut">Convert result to</label>
+        <select id="formatOut">
+          <option value="hhmmss">HH:MM:SS</option>
+          <option value="seconds">Seconds</option>
+          <option value="minutes">Minutes (with fraction)</option>
+        </select>
+
+        <div style="margin-top:10px">
+          <label for="wrapPrecision">Minutes precision</label>
+          <input type="text" id="wrapPrecision" value="2" />
+        </div>
+
+        <footer>
+          This is an original implementation for learning and prototyping. You can copy the file and open it locally.
+        </footer>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    // Utilities
+    function parseTime(str){
+      if(!str) return null;
+      str = String(str).trim();
+      // allow h:mm[:ss] or hh:mm:ss
+      const parts = str.split(':').map(s=>s.trim());
+      if(parts.length===1){
+        const n = Number(parts[0]);
+        return Number.isFinite(n) ? n*3600 : null;
+      }
+      let h=0,m=0,s=0;
+      if(parts.length===2){ h = Number(parts[0]); m = Number(parts[1]); s=0; }
+      else { h=Number(parts[0]); m=Number(parts[1]); s=Number(parts[2]); }
+      if([h,m,s].some(x=>!Number.isFinite(x) || x<0)) return null;
+      return Math.floor(h)*3600 + Math.floor(m)*60 + Math.floor(s);
+    }
+    function formatHMS(total){
+      const sign = total<0?'-':'';
+      total = Math.abs(Math.round(total));
+      const h = Math.floor(total/3600);
+      const m = Math.floor((total%3600)/60);
+      const s = total%60;
+      return sign + [h.toString().padStart(2,'0'), m.toString().padStart(2,'0'), s.toString().padStart(2,'0')].join(':');
+    }
+
+    // DOM
+    const modeEl = document.getElementById('mode');
+    const inputsEl = document.getElementById('inputs');
+    const resultEl = document.getElementById('result');
+    const computeBtn = document.getElementById('compute');
+    const clearBtn = document.getElementById('clear');
+    const copyBtn = document.getElementById('copy');
+    const formatOut = document.getElementById('formatOut');
+    const wrapPrecision = document.getElementById('wrapPrecision');
+
+    function setInputsForMode(){
+      const mode = modeEl.value;
+      let html='';
+      if(mode==='add' || mode==='subtract'){
+        html = `
+          <label>Time A (HH:MM:SS)</label>
+          <input id="timeA" type="text" placeholder="e.g. 1:20:30" />
+          <label style="margin-top:8px">Time B (HH:MM:SS)</label>
+          <input id="timeB" type="text" placeholder="e.g. 0:45:10" />
+        `;
+      } else if(mode==='duration'){
+        html = `
+          <label>Start time (HH:MM, 24h)</label>
+          <input id="timeA" type="text" placeholder="e.g. 22:30" />
+          <label style="margin-top:8px">End time (HH:MM, 24h)</label>
+          <input id="timeB" type="text" placeholder="e.g. 02:15" />
+          <div style="margin-top:8px" class="small muted">If end &lt; start, the calculator assumes the end is on the next day.</div>
+        `;
+      } else if(mode==='convert'){
+        html = `
+          <label>Input time (HH:MM[:SS])</label>
+          <input id="timeA" type="text" placeholder="e.g. 1:30:00 or 90:00" />
+        `;
+      }
+      inputsEl.innerHTML = html;
+    }
+
+    modeEl.addEventListener('change', setInputsForMode);
+    setInputsForMode();
+
+    function compute(){
+      const mode = modeEl.value;
+      const a = document.getElementById('timeA')?.value || '';
+      const b = document.getElementById('timeB')?.value || '';
+      let outSeconds = 0;
+      if(mode==='add'){
+        const sa = parseTime(a), sb = parseTime(b);
+        if(sa==null || sb==null) return resultEl.textContent = 'Invalid input';
+        outSeconds = sa + sb;
+      } else if(mode==='subtract'){
+        const sa = parseTime(a), sb = parseTime(b);
+        if(sa==null || sb==null) return resultEl.textContent = 'Invalid input';
+        outSeconds = sa - sb;
+      } else if(mode==='duration'){
+        const sa = parseTime(a), sb = parseTime(b);
+        if(sa==null || sb==null) return resultEl.textContent = 'Invalid input';
+        // if end < start assume next day
+        if(sb < sa) sb += 24*3600;
+        outSeconds = sb - sa;
+      } else if(mode==='convert'){
+        const sa = parseTime(a);
+        if(sa==null) return resultEl.textContent = 'Invalid input';
+        outSeconds = sa;
+      }
+      showResult(outSeconds);
+    }
+
+    function showResult(sec){
+      const fmt = formatOut.value;
+      const prec = Math.max(0, parseInt(wrapPrecision.value)||0);
+      if(fmt==='hhmmss'){
+        resultEl.textContent = formatHMS(sec);
+      } else if(fmt==='seconds'){
+        resultEl.textContent = String(Math.round(sec)) + ' seconds';
+      } else if(fmt==='minutes'){
+        const mins = sec/60;
+        resultEl.textContent = mins.toFixed(prec) + ' minutes';
+      }
+    }
+
+    computeBtn.addEventListener('click', compute);
+    clearBtn.addEventListener('click', ()=>{
+      document.querySelectorAll('#inputs input').forEach(i=>i.value='');
+      resultEl.textContent = '—';
+    });
+    copyBtn.addEventListener('click', ()=>{
+      const t = resultEl.textContent;
+      navigator.clipboard?.writeText(t).then(()=>alert('Result copied to clipboard'))
+        .catch(()=>alert('Unable to copy'));
+    });
+
+    // keyboard: Enter triggers compute when focused in inputs
+    inputsEl.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); compute(); } });
+  </script>
+</body>
+</html>
